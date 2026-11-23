@@ -3,8 +3,6 @@ using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Dispatching;
 
-// Legs: bug = window B navigates before A pops; control = B never navigates; fix = bug scenario with explicit routes.
-// Scenarios: pop = PopAsync; popmodal = PopModalAsync over a route-less page; goto-dotdot = GoToAsync("..").
 var leg = args.Length > 0 ? args[0] : "bug";
 var scenario = args.Length > 1 ? args[1] : "pop";
 if (leg is not ("bug" or "control" or "fix") || scenario is not ("pop" or "popmodal" or "goto-dotdot"))
@@ -39,7 +37,7 @@ if (leg is not "control")
 	}
 	else
 	{
-		await PushAsync(shellB, "b1");
+		await shellB.Navigation.PushAsync(new DetailPage());
 	}
 }
 
@@ -98,6 +96,7 @@ sealed class TwoWindowApp : Application
 {
 	Window? windowToCreate;
 
+	// Shell raises Navigated, which rebuilds the route table, only once it is in a Window, so create and activate windows the way the platform does.
 	public Shell OpenShellWindow()
 	{
 		var shell = new Shell();
