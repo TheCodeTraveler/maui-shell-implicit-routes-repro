@@ -1,0 +1,64 @@
+name: repro
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: ${{ matrix.leg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [bug, control, fix]
+    steps:
+      - name: Setup repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore packages
+        run: dotnet restore ShellImplicitRoutes.csproj
+
+      - name: Build the console app
+        run: dotnet build ShellImplicitRoutes.csproj -c Release --no-restore
+
+      - name: Run leg ${{ matrix.leg }}
+        run: |
+          mkdir -p results
+          set +e
+          dotnet run -c Release --no-build -- ${{ matrix.leg }} 2>&1 | tee results/run-${{ matrix.leg }}.log
+          echo "exit=${PIPESTATUS[0]}" | tee -a results/run-${{ matrix.leg }}.log
+
+      - name: Assert leg ${{ matrix.leg }} matches expectation
+        if: ${{ !cancelled() }}
+        run: |
+          log=results/run-${{ matrix.leg }}.log
+          json=results/results-${{ matrix.leg }}.json
+          grep -q '^REPRO-RESULT leg=${{ matrix.leg }} ' "$log" || { echo "marker line missing: the app did not run"; exit 1; }
+          test -s "$json" || { echo "results json missing"; exit 1; }
+          grep -q '^exit=0$' "$log" || { echo "leg did not meet its expectation"; exit 1; }
+          expected=$(python3 -c "import json;print(json.load(open('$json'))['expected'])")
+          observed=$(python3 -c "import json;print(json.load(open('$json'))['observed'])")
+          {
+            echo "### Leg ${{ matrix.leg }}"
+            echo "| Expected | Observed | Result |"
+            echo "|---|---|---|"
+            echo "| $expected | $observed | pass |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: results-${{ matrix.leg }}
+          path: results/
+          if-no-files-found: error
