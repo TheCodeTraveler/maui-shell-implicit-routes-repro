@@ -4,10 +4,12 @@ using Microsoft.Maui.Controls;
 using Microsoft.Maui.Dispatching;
 
 // Legs: bug = window B navigates before A pops; control = B never navigates; fix = bug scenario with explicit routes.
+// Scenarios: pop = PopAsync; popmodal = PopModalAsync over a route-less page; goto-dotdot = GoToAsync("..").
 var leg = args.Length > 0 ? args[0] : "bug";
-if (leg is not ("bug" or "control" or "fix"))
+var scenario = args.Length > 1 ? args[1] : "pop";
+if (leg is not ("bug" or "control" or "fix") || scenario is not ("pop" or "popmodal" or "goto-dotdot"))
 {
-	Console.Error.WriteLine("usage: dotnet run -- [bug|control|fix]");
+	Console.Error.WriteLine("usage: dotnet run -- [bug|control|fix] [pop|popmodal|goto-dotdot]");
 	return 2;
 }
 
@@ -19,33 +21,62 @@ var shellA = app.OpenShellWindow();
 var shellB = app.OpenShellWindow();
 
 await PushAsync(shellA, "a1");
-await PushAsync(shellA, "a2");
+if (scenario is "popmodal")
+{
+	await shellA.Navigation.PushModalAsync(new DetailPage());
+}
+else
+{
+	await PushAsync(shellA, "a2");
+}
 
 if (leg is not "control")
 {
-	await PushAsync(shellB, "b1");
+	if (scenario is "goto-dotdot")
+	{
+		Routing.RegisterRoute("b-target", typeof(DetailPage));
+		await shellB.GoToAsync("b-target");
+	}
+	else
+	{
+		await PushAsync(shellB, "b1");
+	}
 }
 
-string observed;
+string outcome;
 try
 {
-	await shellA.Navigation.PopAsync();
-	observed = $"popped; stack={shellA.Navigation.NavigationStack.Count}";
+	await PopAsync();
+	outcome = "popped;";
 }
 catch (ArgumentException ex)
 {
-	observed = $"ArgumentException: {ex.Message}";
+	outcome = $"ArgumentException: {ex.Message};";
 }
 
+var observed = $"{outcome} stack={shellA.Navigation.NavigationStack.Count} modal={shellA.Navigation.ModalStack.Count}";
+
 var bugSignature = "unable to figure out route for";
-var showsBug = observed.Contains(bugSignature, StringComparison.Ordinal);
-var passed = leg is "bug" ? showsBug : observed == "popped; stack=2";
+var nothingPoppedObserved = scenario is "popmodal" ? "modal=1" : "stack=3";
+var expected = leg is "bug"
+	? $"ArgumentException containing '{bugSignature}' and nothing popped ({nothingPoppedObserved})"
+	: "popped; stack=2 modal=0";
+var passed = leg is "bug"
+	? observed.Contains(bugSignature, StringComparison.Ordinal) && observed.Contains(nothingPoppedObserved, StringComparison.Ordinal)
+	: observed == expected;
 
 Directory.CreateDirectory("results");
-File.WriteAllText(Path.Combine("results", $"results-{leg}.json"),
-	JsonSerializer.Serialize(new { leg, expected = leg is "bug" ? $"ArgumentException containing '{bugSignature}'" : "popped; stack=2", observed, passed }));
-Console.WriteLine($"REPRO-RESULT leg={leg} passed={passed} observed={observed}");
+File.WriteAllText(Path.Combine("results", $"results-{scenario}-{leg}.json"),
+	JsonSerializer.Serialize(new { scenario, leg, expected, observed, passed }));
+Console.WriteLine($"REPRO-RESULT scenario={scenario} leg={leg} passed={passed} observed={observed}");
 return passed ? 0 : 1;
+
+Task PopAsync() => scenario switch
+{
+	"popmodal" => shellA.Navigation.PopModalAsync(),
+	"goto-dotdot" => shellA.GoToAsync(".."),
+	_ => shellA.Navigation.PopAsync(),
+};
 
 // Explicit routes live in Routing's permanent route table, which Shell navigation never clears.
 async Task PushAsync(Shell shell, string route)

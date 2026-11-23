@@ -1,21 +1,21 @@
 # maui-shell-implicit-routes-repro
 
-Navigating one window's `Shell` wipes the implicit page routes of every other `Shell` in the process. Afterwards `PopAsync`, `PopModalAsync` and `GoToAsync("..")` in the other window throw `ArgumentException: unable to figure out route for: //IMPL_D_FAULT_...` and nothing is popped.
+Navigating one window's `Shell` wipes the implicit page routes of every other `Shell` in the process. Afterwards `PopAsync`, `PopModalAsync` and `GoToAsync("..")` in the other window throw `ArgumentException: unable to figure out route for: //IMPL_D_FAULT_...` and nothing is popped. The call throws when the page left under the popped one was pushed without a route; with a single route-less page, `..` still resolves to the Shell's own item route and the pop works.
 
 ## Run locally
 
 ```
-dotnet run -c Release -- bug      # reproduces the bug
-dotnet run -c Release -- control  # clean
-dotnet run -c Release -- fix      # workaround, clean
+dotnet run -c Release -- bug [pop|popmodal|goto-dotdot]      # reproduces the bug
+dotnet run -c Release -- control [pop|popmodal|goto-dotdot]  # clean
+dotnet run -c Release -- fix [pop|popmodal|goto-dotdot]      # workaround, clean
 ```
 
-A leg exits 0 when it matches its expectation. The `bug` leg expects the exception.
+The scenario defaults to `pop`. A leg exits 0 when it matches its expectation. The `bug` leg expects the exception.
 
 ## Observed vs expected
 
-- Observed (`bug`): `unable to figure out route for: //IMPL_D_FAULT_ContentPage2/IMPL_D_FAULT_ContentPage2/IMPL_D_FAULT_ContentPage2/D_FAULT_DetailPage11 (Parameter 'uri')`
-- Expected: window A pops its page and the stack count is 2.
+- Observed (`bug`, all three scenarios): `unable to figure out route for: //IMPL_D_FAULT_ContentPage2/IMPL_D_FAULT_ContentPage2/IMPL_D_FAULT_ContentPage2/D_FAULT_DetailPage11 (Parameter 'uri')`, then nothing is popped: `stack=3 modal=0` (`pop`, `goto-dotdot`) or `stack=2 modal=1` (`popmodal`).
+- Expected: window A pops its page: `stack=2 modal=0`.
 
 ## Versions
 
@@ -25,13 +25,21 @@ A leg exits 0 when it matches its expectation. The `bug` leg expects the excepti
 
 ## Legs
 
+The call throws when the page left under the popped one was pushed without a route. Each scenario runs three legs:
+
+| Scenario | Setup in window A | Window B | Call under test |
+|---|---|---|---|
+| pop | pushes 2 route-less pages | `PushAsync` 1 page | `PopAsync` |
+| popmodal | `PushAsync` a route-less page, then `PushModalAsync` a page | `PushAsync` 1 page | `PopModalAsync` |
+| goto-dotdot | pushes 2 route-less pages | `GoToAsync` a registered route | `GoToAsync("..")` |
+
 | Leg | What it does | Expected |
 |---|---|---|
-| bug | Two Shell windows. A pushes 2 route-less pages, B pushes 1, A calls `PopAsync` | `ArgumentException` |
-| control | Same, but B never navigates | pops, stack 2 |
-| fix | Same as bug, but pages get explicit routes via `Routing.RegisterRoute` + `GoToAsync(route)` | pops, stack 2 |
+| bug | The scenario as above | `ArgumentException` and nothing popped (`stack=3` for pop and goto-dotdot, `modal=1` for popmodal) |
+| control | Same, but B never navigates | pops, `stack=2 modal=0` |
+| fix | Same as bug, but A's pushed pages get explicit routes via `Routing.RegisterRoute` + `GoToAsync(route)` | pops, `stack=2 modal=0` |
 
-CI (`.github/workflows/repro.yml`, ubuntu-latest) is green only when `bug` shows the exception and `control` and `fix` are clean. Each leg fails if its marker line `REPRO-RESULT` or `results-<leg>.json` is missing. Per-leg tables are in the job summary.
+CI (`.github/workflows/repro.yml`, ubuntu-latest) is green only when `bug` shows the exception with nothing popped and `control` and `fix` are clean. CI runs all 9 scenario and leg combinations. Each fails if its marker line `REPRO-RESULT` or `results-<scenario>-<leg>.json` is missing. Per-leg tables are in the job summary.
 
 CI: (run link added after the first run)
 
