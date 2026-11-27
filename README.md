@@ -1,13 +1,13 @@
 # maui-shell-implicit-routes-repro
 
-Navigating one window's `Shell` wipes the implicit page routes of every other `Shell` in the process. Afterwards `PopAsync`, `PopModalAsync` and `GoToAsync("..")` in the other window throw `ArgumentException: unable to figure out route for: //IMPL_D_FAULT_...` and nothing is popped. The call throws when the page left under the popped one was pushed without a route; with a single route-less page, `..` still resolves to the Shell's own item route and the pop works.
+Navigating one window's `Shell` wipes the implicit page routes of every other `Shell` in the process. Afterwards `PopAsync`, `PopModalAsync` and `GoToAsync("..")` in the other window throw `ArgumentException: unable to figure out route for: //IMPL_D_FAULT_...` and nothing is popped. If only one page was pushed, `..` resolves to the Shell's root route and the pop works.
 
 ## Run locally
 
-```
+```sh
 dotnet run -c Release -- bug [pop|popmodal|goto-dotdot]      # reproduces the bug
 dotnet run -c Release -- control [pop|popmodal|goto-dotdot]  # clean
-dotnet run -c Release -- fix [pop|popmodal|goto-dotdot]      # workaround, clean
+dotnet run -c Release -- workaround [pop|popmodal|goto-dotdot]      # workaround, clean
 ```
 
 The scenario defaults to `pop`. A leg exits 0 when it matches its expectation. The `bug` leg expects the exception.
@@ -25,7 +25,7 @@ The scenario defaults to `pop`. A leg exits 0 when it matches its expectation. T
 
 ## Legs
 
-The call throws when the page left under the popped one was pushed without a route. Each scenario runs three legs:
+The call throws when the page left under the popped one has no route. Each scenario runs three legs:
 
 | Scenario | Setup in window A | Window B | Call under test |
 |---|---|---|---|
@@ -37,9 +37,9 @@ The call throws when the page left under the popped one was pushed without a rou
 |---|---|---|
 | bug | The scenario as above | `ArgumentException` and nothing popped (`stack=3` for pop and goto-dotdot, `modal=1` for popmodal) |
 | control | Same, but B never navigates | pops, `stack=2 modal=0` |
-| fix | Same as bug, but A's pushed pages get explicit routes via `Routing.RegisterRoute` + `GoToAsync(route)` | pops, `stack=2 modal=0` |
+| workaround | Same as bug, but A's `PushAsync` pages are pushed with `Routing.RegisterRoute` + `GoToAsync(route)` instead | pops, `stack=2 modal=0` |
 
-CI (`.github/workflows/repro.yml`, ubuntu-latest) is green only when `bug` shows the exception with nothing popped and `control` and `fix` are clean. CI runs all 9 scenario and leg combinations. Each fails if its marker line `REPRO-RESULT` or `results-<scenario>-<leg>.json` is missing. Per-leg tables are in the job summary.
+CI (`.github/workflows/repro.yml`, ubuntu-latest) is green only when `bug` shows the exception with nothing popped and `control` and `workaround` are clean. CI runs all 9 scenario and leg combinations. Each fails if its marker line `REPRO-RESULT` or `results-<scenario>-<leg>.json` is missing. Per-leg tables are in the job summary.
 
 CI: (run link added after the first run)
 
@@ -57,6 +57,6 @@ Upstream issue: (to be filed)
 - key implicit routes per Shell; or
 - resolve the `D_FAULT_*` segments of `..` against the live navigation stack.
 
-## Workaround (the `fix` leg)
+## Workaround (the `workaround` leg)
 
 Give pushed pages explicit routes (`Routing.RegisterRoute` + `GoToAsync`). Explicit routes live in the permanent route table, which is never cleared.

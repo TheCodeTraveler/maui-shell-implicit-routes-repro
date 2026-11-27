@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [pop, popmodal, goto-dotdot]
-        leg: [bug, control, fix]
+        leg: [bug, control, workaround]
     steps:
       - name: Setup repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,6 +26,9 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Show .NET info
+        run: dotnet --info
+
       - name: Restore packages
         run: dotnet restore ShellImplicitRoutes.csproj
 
@@ -33,6 +36,7 @@ jobs:
         run: dotnet build ShellImplicitRoutes.csproj -c Release --no-restore
 
       - name: Run ${{ matrix.scenario }} / ${{ matrix.leg }}
+        timeout-minutes: 5
         run: |
           mkdir -p results
           set +e
@@ -44,9 +48,10 @@ jobs:
         run: |
           log=results/run-${{ matrix.scenario }}-${{ matrix.leg }}.log
           json=results/results-${{ matrix.scenario }}-${{ matrix.leg }}.json
-          grep -q '^REPRO-RESULT scenario=${{ matrix.scenario }} leg=${{ matrix.leg }} ' "$log" || { echo "marker line missing: the app did not run"; exit 1; }
-          test -s "$json" || { echo "results json missing"; exit 1; }
-          grep -q '^exit=0$' "$log" || { echo "leg did not meet its expectation"; exit 1; }
+          fail() { echo "| ${{ matrix.scenario }} / ${{ matrix.leg }} | FAIL: $1 |" >> "$GITHUB_STEP_SUMMARY"; echo "$1"; exit 1; }
+          grep -q '^REPRO-RESULT scenario=${{ matrix.scenario }} leg=${{ matrix.leg }} ' "$log" || fail "marker line missing: the app did not run or crashed"
+          test -s "$json" || fail "results json missing"
+          grep -q '^exit=0$' "$log" || fail "leg did not meet its expectation"
           expected=$(python3 -c "import json;print(json.load(open('$json'))['expected'])")
           observed=$(python3 -c "import json;print(json.load(open('$json'))['observed'])")
           {

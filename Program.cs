@@ -5,15 +5,15 @@ using Microsoft.Maui.Dispatching;
 
 var leg = args.Length > 0 ? args[0] : "bug";
 var scenario = args.Length > 1 ? args[1] : "pop";
-if (leg is not ("bug" or "control" or "fix") || scenario is not ("pop" or "popmodal" or "goto-dotdot"))
+if (leg is not ("bug" or "control" or "workaround") || scenario is not ("pop" or "popmodal" or "goto-dotdot"))
 {
-	Console.Error.WriteLine("usage: dotnet run -- [bug|control|fix] [pop|popmodal|goto-dotdot]");
+	Console.Error.WriteLine("usage: dotnet run -- [bug|control|workaround] [pop|popmodal|goto-dotdot]");
 	return 2;
 }
 
 DispatcherProvider.SetCurrent(new InlineDispatcherProvider());
 
-var useExplicitRoutes = leg is "fix";
+var useExplicitRoutes = leg is "workaround";
 var app = new TwoWindowApp();
 var shellA = app.OpenShellWindow();
 var shellB = app.OpenShellWindow();
@@ -28,11 +28,11 @@ else
 	await PushAsync(shellA, "a2");
 }
 
+Routing.RegisterRoute("b-target", typeof(DetailPage));
 if (leg is not "control")
 {
 	if (scenario is "goto-dotdot")
 	{
-		Routing.RegisterRoute("b-target", typeof(DetailPage));
 		await shellB.GoToAsync("b-target");
 	}
 	else
@@ -50,6 +50,7 @@ try
 catch (ArgumentException ex)
 {
 	outcome = $"ArgumentException: {ex.Message};";
+	Console.Error.WriteLine(ex.ToString());
 }
 
 var observed = $"{outcome} stack={shellA.Navigation.NavigationStack.Count} modal={shellA.Navigation.ModalStack.Count}";
@@ -66,7 +67,9 @@ var passed = leg is "bug"
 Directory.CreateDirectory("results");
 File.WriteAllText(Path.Combine("results", $"results-{scenario}-{leg}.json"),
 	JsonSerializer.Serialize(new { scenario, leg, expected, observed, passed }));
-Console.WriteLine($"REPRO-RESULT scenario={scenario} leg={leg} passed={passed} observed={observed}");
+var controlsVersion = typeof(Shell).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+	.Cast<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion;
+Console.WriteLine($"REPRO-RESULT scenario={scenario} leg={leg} passed={passed} observed={observed} controls={controlsVersion} runtime={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}");
 return passed ? 0 : 1;
 
 Task PopAsync() => scenario switch
