@@ -41,7 +41,7 @@ The call throws when the page left under the popped one has no route. Each scena
 
 CI (`.github/workflows/repro.yml`, ubuntu-latest) is green only when `bug` shows the exception with nothing popped and `control` and `workaround` are clean. CI runs all 9 scenario and leg combinations. Each fails if its marker line `REPRO-RESULT` or `results-<scenario>-<leg>.json` is missing. Per-leg tables are in the job summary.
 
-CI: (run link added after the first run)
+CI: https://github.com/TheCodeTraveler/maui-shell-implicit-routes-repro/actions/runs/47253049725 (green = bug jobs throw with nothing popped; control and workaround jobs pop)
 
 Upstream issue: (to be filed)
 
