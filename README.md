@@ -43,7 +43,7 @@ CI (`.github/workflows/repro.yml`, ubuntu-latest) is green only when `bug` shows
 
 CI: https://github.com/TheCodeTraveler/maui-shell-implicit-routes-repro/actions/runs/47253049725 (green = bug jobs throw with nothing popped; control and workaround jobs pop)
 
-Upstream issue: (to be filed)
+Upstream issue: https://github.com/dotnet/maui/issues/41234
 
 ## Root cause
 
