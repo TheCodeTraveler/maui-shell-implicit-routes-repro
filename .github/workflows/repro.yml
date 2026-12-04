@@ -26,7 +26,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Show .NET info
+      - name: Setup diagnostics (dotnet --info)
         run: dotnet --info
 
       - name: Restore packages
